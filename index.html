@@ -1,0 +1,177 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ponto Simples — Comprovante com Assinatura</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;padding:18px;max-width:700px;margin:auto}
+    input,select,button{width:100%;padding:10px;margin:8px 0;border-radius:6px;border:1px solid #ccc}
+    .actions{display:flex;gap:8px}
+    .small{font-size:0.9em;color:#555}
+    .signature {margin-top:20px; display:flex; align-items:center; gap:12px;}
+    .signature-block {border-top:1px solid #ccc;padding-top:8px; width:320px; text-align:left}
+    .company-small {font-size:0.85em;color:#444;margin-top:4px}
+    @media print { button{display:none;} }
+  </style>
+</head>
+<body>
+  <h2>Ponto Digital</h2>
+
+  <label>Nome</label>
+  <input id="name" placeholder="Seu nome" />
+
+  <label>Email (opcional)</label>
+  <input id="email" placeholder="seu@exemplo.com" />
+
+  <label>Tipo de Batida</label>
+  <select id="type">
+    <option>Entrada</option>
+    <option>Saída</option>
+    <option>Início intervalo</option>
+    <option>Fim intervalo</option>
+  </select>
+
+  <label>Observações</label>
+  <input id="notes" placeholder="Observações (opcional)" />
+
+  <div class="actions">
+    <button id="btnSend" onclick="send()" style="flex:1">Registrar Ponto</button>
+    <button id="btnClear" onclick="clearForm()" style="flex:0 0 110px">Limpar</button>
+  </div>
+
+<script>
+const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyxGan3-xrkHL1wAxEHjf_b6SIKMIch2q6Xq6uD1AFqJGSCd0zqpd7jhT5Y60AIwKdl/exec";
+const COMPANY_NAME = "kairos distribuidora ltda.";
+const COMPANY_CNPJ = "62.011.825/0001-69";
+
+function clearForm(){
+  document.getElementById('name').value = "";
+  document.getElementById('email').value = "";
+  document.getElementById('notes').value = "";
+  document.getElementById('type').selectedIndex = 0;
+}
+
+async function send(){
+  const btn = document.getElementById('btnSend');
+  btn.disabled = true;
+  btn.textContent = "Enviando...";
+
+  const payload = {
+    name: document.getElementById("name").value.trim(),
+    email: document.getElementById("email").value.trim(),
+    type: document.getElementById("type").value,
+    notes: document.getElementById("notes").value.trim(),
+    userAgent: navigator.userAgent
+  };
+
+  try {
+    const resp = await fetch(WEB_APP_URL, {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify(payload)
+    });
+    const result = await resp.json();
+
+    if(result.status === "ok") {
+      const receiptHtml = buildReceiptHtml({
+        id: result.id,
+        name: payload.name || "—",
+        email: payload.email || "—",
+        type: payload.type,
+        timestamp: result.timestamp,
+        notes: payload.notes || "—"
+      });
+      openReceiptWindow(receiptHtml);
+      clearForm();
+    } else {
+      alert("Erro ao registrar: " + (result.message || "erro desconhecido"));
+    }
+  } catch (e) {
+    alert("Falha de rede: " + e);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Registrar Ponto";
+  }
+}
+
+function buildReceiptHtml(data) {
+  return `
+    <!doctype html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <title>Comprovante de Ponto</title>
+      <style>
+        body{font-family:Arial,Helvetica,sans-serif;padding:20px;max-width:800px;margin:auto;color:#222}
+        .card{border:1px solid #e6e6e6;padding:20px;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,0.02)}
+        h1{font-size:20px;margin:0 0 8px}
+        .meta{font-size:0.9em;color:#555;margin-bottom:12px}
+        table{width:100%;border-collapse:collapse;margin-top:8px}
+        td{padding:8px 6px;border-bottom:1px solid #f5f5f5;vertical-align:top}
+        .label{width:160px;color:#666;font-weight:600}
+        .id{font-family:monospace;background:#fafafa;padding:4px 6px;border-radius:4px}
+        .print-actions{margin-top:16px;display:flex;gap:8px}
+        button{padding:10px;border-radius:6px;border:1px solid #ccc;background:#fff;cursor:pointer}
+        .signature {margin-top:22px;display:flex;align-items:flex-end;gap:16px}
+        .signature-block {border-top:1px solid #bbb;padding-top:10px;width:320px;text-align:left}
+        .company-small{font-size:0.85em;color:#333;margin-top:6px}
+        .note{font-size:0.85em;color:#666;margin-top:12px}
+        @media print { button{display:none} }
+      </style>
+    </head>
+    <body>
+      <div class="card">
+        <h1>Comprovante de Batida de Ponto</h1>
+        <div class="meta small">Emitido por: ${escapeHtml(COMPANY_NAME)}</div>
+
+        <table>
+          <tr><td class="label">ID do Registro</td><td><span class="id">${escapeHtml(data.id)}</span></td></tr>
+          <tr><td class="label">Nome</td><td>${escapeHtml(data.name)}</td></tr>
+          <tr><td class="label">Email</td><td>${escapeHtml(data.email)}</td></tr>
+          <tr><td class="label">Tipo</td><td>${escapeHtml(data.type)}</td></tr>
+          <tr><td class="label">Timestamp (UTC)</td><td>${escapeHtml(data.timestamp)}</td></tr>
+          <tr><td class="label">Observações</td><td>${escapeHtml(data.notes)}</td></tr>
+        </table>
+
+        <div class="note">Este comprovante confirma somente a batida de ponto registrada no sistema.</div>
+
+        <div class="signature">
+          <div class="signature-block">
+            Assinatura autorizada
+            <div class="company-small">${escapeHtml(COMPANY_NAME)}<br/>CNPJ: ${escapeHtml(COMPANY_CNPJ)}</div>
+          </div>
+          <div style="flex:1"></div>
+        </div>
+
+        <div class="print-actions">
+          <button onclick="window.print()">Imprimir / Salvar como PDF</button>
+          <button onclick="window.close()">Fechar</button>
+        </div>
+      </div>
+
+      <script>
+        function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+      </script>
+    </body>
+    </html>
+  `;
+}
+
+function openReceiptWindow(html) {
+  const w = window.open("", "_blank");
+  if(!w) {
+    alert("Bloqueador de pop-ups impediu abrir o comprovante. Permita pop-ups e tente novamente.");
+    return;
+  }
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+}
+
+function escapeHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>
